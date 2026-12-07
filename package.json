@@ -1,0 +1,59 @@
+{
+  "name": "@hashward/sdk",
+  "version": "0.1.0",
+  "description": "Lamport one-time-key vaults, controllers and agent accounts on Robinhood Chain: derive keys, compute digests, sign, send and verify.",
+  "license": "MIT",
+  "type": "module",
+  "homepage": "https://www.hashward.org/developers",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hashward-org/hashward-sdk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/hashward-org/hashward-sdk/issues"
+  },
+  "keywords": [
+    "post-quantum",
+    "lamport",
+    "hash-based-signatures",
+    "robinhood-chain",
+    "vault",
+    "viem",
+    "ethereum"
+  ],
+  "bin": {
+    "hashward": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && vitest run",
+    "prepare": "tsup"
+  },
+  "dependencies": {
+    "@scure/bip39": "^2.4.0",
+    "viem": "^2.58.10"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}
