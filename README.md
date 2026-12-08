@@ -15,15 +15,17 @@ It derives the keys from your 24 words, computes the exact digest each contract 
 Not on npm yet. Install from GitHub (needs Node 20 or later):
 
 ```sh
-npm install -g github:hashward-org/hashward-sdk      # the hashward command
-npm install github:hashward-org/hashward-sdk         # the library
+npm install -g github:hashward-org/hashward-sdk#v0.2.0      # the hashward command
+npm install github:hashward-org/hashward-sdk#v0.2.0         # the library
 ```
+
+To update, run the same command with the newer tag. Releases and what changed: [CHANGELOG.md](CHANGELOG.md).
 
 ## Command line
 
 ```sh
 hashward words                                  # 24 new words; write them down
-hashward account 0x57c6EC5ABB676f0213549FF9a54CEDa7Ffb4A736
+hashward account 0x57c6EC5ABB676f0213549FF9a54CEDa7Ffb4A736   # vault, v2 vault, controller or agent account
 hashward verify 0xe363ae45accf3523634e23385540cfaa305a9b35c7f3f7f9f271579bb94b0e75
 
 export HASHWARD_GAS_KEY=0x…                     # a wallet with a little ETH for gas
@@ -33,6 +35,7 @@ hashward send 0xYourV2Vault --to 0xA --amount 0.01 --to 0xB --amount 0.02 --word
 hashward queue 0xYourV2Vault
 hashward execute 0xYourV2Vault 0xBatchId
 hashward inspect 0xAnyContract --chain ethereum
+hashward version                                # and whether a newer release is out
 ```
 
 Words come from `--words-file` or `HASHWARD_WORDS`, never from the command line itself, which shell history keeps. `--json` gives machine-readable output; `--rpc <url>` or `HASHWARD_RPC` picks another endpoint.

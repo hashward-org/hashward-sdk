@@ -6,7 +6,7 @@ import { isSeedWords, newSeedWords, pkh, rebuildCommitment, seedFromWords, sign,
 import { allowanceOf, decodeCalls, encodeCalls, runsNow, v2Seed, type Call } from "../src/lib/vaultV2";
 import { findKeyIndex, mainSeed, backupSeed } from "../src/lib/controller";
 import { ETH_SEND, agentSeed, selectorOf } from "../src/lib/agent";
-import { CODEHASH, seeds } from "../src/index";
+import { CODEHASH, VERSION, seeds } from "../src/index";
 
 describe("Lamport one-time keys", () => {
   const seed = keccak256(toHex("hashward browser vector"));
@@ -85,5 +85,12 @@ describe("agent accounts", () => {
 
   it("knows every deployed kind's code hash", () => {
     expect(Object.keys(CODEHASH).sort()).toEqual(["agent", "controller", "vault", "vault2"]);
+  });
+});
+
+describe("package", () => {
+  it("exports the version in package.json", () => {
+    const pkg = JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8")) as { version: string };
+    expect(VERSION).toBe(pkg.version);
   });
 });

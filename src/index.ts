@@ -16,6 +16,12 @@ import { RESULT, V2, encodeCalls, readV2Queue, readV2State, v2Digest, v2Seed, va
 import { controllerAbi, controllerDigest, findKeyIndex, mainSeed, backupSeed } from "./lib/controller";
 import { agentAbi, agentDigest, agentSeed } from "./lib/agent";
 
+/** This package's version; a test keeps it equal to package.json. */
+export const VERSION = "0.2.0";
+
+/** Where releases are published. */
+export const REPO = "hashward-org/hashward-sdk";
+
 export * from "./lib/lamport";
 export { robinhood, vaultAbi, factoryAbi as vaultFactoryAbi, vaultDigest, DOMAIN as VAULT_DOMAIN } from "./lib/vault";
 export {

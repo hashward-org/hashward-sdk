@@ -1,6 +1,6 @@
 {
   "name": "@hashward/sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lamport one-time-key vaults, controllers and agent accounts on Robinhood Chain: derive keys, compute digests, sign, send and verify.",
   "license": "MIT",
   "type": "module",
