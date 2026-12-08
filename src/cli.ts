@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * hashward: the command line for Hashward vaults and controllers on Robinhood Chain.
+ * hashward: the command line for Hashward vaults, controllers and agent accounts on Robinhood Chain.
  * Words are read from a file or HASHWARD_WORDS, never from the command line (shell history keeps arguments).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -9,11 +9,11 @@ import { join } from "node:path";
 import { formatEther, isAddress, isHex, parseEther, parseUnits, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
-  API, RPC, fromBlock, describeV2Call, detect, executeQueued, isSeedWords, newSeedWords, publicClient, readV2Queue, readV2State, send, transferCall,
+  API, REPO, RPC, VERSION, fromBlock, readAgentAccount, describeV2Call, detect, executeQueued, isSeedWords, newSeedWords, publicClient, readV2Queue, readV2State, send, transferCall,
   verifyTx, vaultAbi, type KeyGuard,
 } from "./index";
 
-const HELP = `hashward: Lamport one-time-key vaults on Robinhood Chain
+const HELP = `hashward ${VERSION}: Lamport one-time-key vaults on Robinhood Chain
 
   hashward words                         make 24 new words (print once, write them down)
   hashward account <address>             what an address is, and its live state
@@ -25,6 +25,7 @@ const HELP = `hashward: Lamport one-time-key vaults on Robinhood Chain
   hashward verify <txhash>               check the Lamport signature in any Hashward transaction
   hashward inspect <address> [--chain robinhood]
                                          who controls any contract, via ${API}/inspect
+  hashward version                       this version, and whether a newer release is out
 
   Words:   --words-file <path>, or HASHWARD_WORDS
   Gas:     HASHWARD_GAS_KEY (relays and pays gas; it gets no rights over the vault)
@@ -41,7 +42,7 @@ for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a.startsWith("--")) {
     const k = a.slice(2);
-    const boolean = ["json", "yes", "help"].includes(k);
+    const boolean = ["json", "yes", "help", "version"].includes(k);
     (flags[k] ??= []).push(boolean ? "true" : (argv[++i] ?? ""));
   } else pos.push(a);
 }
@@ -99,6 +100,19 @@ async function decimalsOf(token: Address) {
 
 async function main() {
   const [cmd, a1, a2] = pos;
+  if (flag("version") || cmd === "version") {
+    const latest = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(5000) })
+      .then((r) => (r.ok ? (r.json() as Promise<{ tag_name?: string }>) : ({} as { tag_name?: string })))
+      .then((r) => r.tag_name?.replace(/^v/, ""))
+      .catch(() => undefined);
+    const newer = latest && latest !== VERSION && latest.localeCompare(VERSION, undefined, { numeric: true }) > 0;
+    return out(
+      newer
+        ? `hashward ${VERSION}\n  ${latest} is out: npm install -g github:${REPO}#v${latest}\n  https://github.com/${REPO}/releases`
+        : `hashward ${VERSION}${latest ? " (latest)" : ""}`,
+      { version: VERSION, latest: latest ?? null, updateAvailable: !!newer },
+    );
+  }
   if (!cmd || flag("help") || cmd === "help") return console.log(HELP);
 
   if (cmd === "words") {
@@ -109,7 +123,7 @@ async function main() {
   if (cmd === "account") {
     const a = addr(a1, "The address");
     const kind = await detect(a, c);
-    if (kind === "none") return out(`${a} is not a Hashward vault or controller (its code matches none of ours).`, { address: a, kind });
+    if (kind === "none") return out(`${a} is not a Hashward vault, controller or agent account (its code matches none of ours).`, { address: a, kind });
     if (kind === "vault") {
       const [bal, nonce, cap] = await Promise.all([
         c.getBalance({ address: a }),
@@ -130,6 +144,27 @@ async function main() {
           `  send now  ${locked ? "locked by guardians" : `${formatEther(eth?.left ?? 0n)} of ${formatEther(eth?.perDay ?? 0n)} ETH today`}`,
           `  waits     ${Number(s.delay) / 3600} h for everything else`,
           `  guardians ${s.guardians.length ? `${s.threshold} of ${s.guardians.length}: ${s.guardians.join(", ")}` : "none"}`,
+        ].join("\n"),
+        { address: a, kind, ...s },
+      );
+    }
+    if (kind === "agent") {
+      const s = await readAgentAccount(c, a, fromBlock(await c.getChainId(), "agent"));
+      const now = BigInt(Math.floor(Date.now() / 1000));
+      const agents = s.agents.map((g) =>
+        [
+          `  agent     ${g.agent} ${g.active ? `active until ${new Date(Number(g.expiry) * 1000).toISOString()}` : g.expiry <= now ? "expired" : "revoked"}`,
+          `            ${formatEther(g.ethLeft)} of ${formatEther(g.perDay)} ETH left today, at most ${formatEther(g.perCall)} a call`,
+          ...g.rules.map((r) => `            may call ${r.selector} on ${r.target}`),
+          ...g.budgets.map((b) => `            token ${b.token}: ${b.left} of ${b.perDay} left today`),
+        ].join("\n"),
+      );
+      return out(
+        [
+          `Hashward agent account ${a}`,
+          `  balance   ${formatEther(s.balance)} ETH (cap ${formatEther(s.cap)})`,
+          `  live key  ${s.nonce}`,
+          ...(agents.length ? agents : ["  agents    none"]),
         ].join("\n"),
         { address: a, kind, ...s },
       );

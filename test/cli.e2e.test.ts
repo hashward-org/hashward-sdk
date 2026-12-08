@@ -1,7 +1,7 @@
 /**
  * The SDK and the `hashward` command line, end to end on a local chain (anvil): real v1 and v2 factories,
  * vaults made from one set of 24 words, sends inside and over the daily allowance, a batch, the queue, running a
- * matured batch, the one-key-one-message guard, and signature verification. Runs the built CLI (sdk/dist).
+ * matured batch, the one-key-one-message guard, signature verification, and an agent account with a live session. Runs the built CLI (sdk/dist).
  * Needs anvil on 127.0.0.1:8545 and a built hashward-contracts checkout (HASHWARD_CONTRACTS, default
  * ../hashward-contracts); skipped otherwise.
  */
@@ -14,7 +14,7 @@ import { createPublicClient, createWalletClient, getAddress, http, parseEther, t
 import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import {
-  MemoryKeyGuard, detect, factoryAbiV1, newSeedWords, pkh, seeds, send, transferCall, vault2FactoryAbi, verifyTx,
+  ETH_SEND, MemoryKeyGuard, agentAbi, agentDigest, agentFactoryAbi, detect, encodeCalls, factoryAbiV1, newSeedWords, pkh, seeds, send, setupCalls, sign, transferCall, vault2FactoryAbi, verifyTx,
 } from "./sdk-under-test";
 
 const RPC = "http://127.0.0.1:8545";
@@ -101,5 +101,27 @@ describe.skipIf(!up)("hashward SDK and CLI on anvil", () => {
     expect(s3.outcome).toBe("sent");
     expect(cli("verify", s3.hash).valid).toBe(true);
     expect(await pub.getBalance({ address: bob })).toBe(parseEther("0.019"));
+    // agent account: one signed owner action starts a session; `hashward account` reports the agent and its limits
+    const fa = await deploy("out/HashwardAgentAccount.sol/HashwardAgentAccountFactory.json", [parseEther("0.1")]);
+    const aSeed = seeds.agentOwner(words);
+    const a0 = pkh(aSeed, 0);
+    const ag = await pub.readContract({ address: fa, abi: agentFactoryAbi, functionName: "accountAddress", args: [a0] });
+    await pub.waitForTransactionReceipt({ hash: await wal.writeContract({ address: fa, abi: agentFactoryAbi, functionName: "create", args: [a0], value: parseEther("0.03") }) });
+    expect(await detect(ag, pub as never)).toBe("agent");
+    const bot = getAddress(toHex(crypto.getRandomValues(new Uint8Array(20))));
+    const expiry = BigInt(Math.floor(Date.now() / 1000) + 86_400);
+    const data = encodeCalls(setupCalls(ag, { agent: bot, expiry, perCall: parseEther("0.001"), perDay: parseEther("0.005"), rules: [{ target: bob, selector: ETH_SEND }], budgets: [] }));
+    const next = pkh(aSeed, 1);
+    const d = agentDigest(foundry.id, ag, 0n, data, next);
+    expect(await pub.readContract({ address: ag, abi: agentAbi, functionName: "digest", args: [data, next] })).toBe(d);
+    await pub.waitForTransactionReceipt({ hash: await wal.writeContract({ address: ag, abi: agentAbi, functionName: "act", args: [data, next, sign(aSeed, 0, d) as never] }) });
+    const acc = cli("account", ag);
+    expect(acc.kind).toBe("agent");
+    expect(acc.nonce).toBe("1");
+    expect(acc.agents).toHaveLength(1);
+    expect(acc.agents[0].agent.toLowerCase()).toBe(bot.toLowerCase());
+    expect(acc.agents[0].active).toBe(true);
+    expect(acc.agents[0].ethLeft).toBe(parseEther("0.005").toString());
+    expect(acc.agents[0].rules).toEqual([{ target: bob, selector: ETH_SEND }]);
   }, 180_000);
 });
