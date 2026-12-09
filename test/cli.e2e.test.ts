@@ -1,7 +1,7 @@
 /**
  * The SDK and the `hashward` command line, end to end on a local chain (anvil): real v1 and v2 factories,
  * vaults made from one set of 24 words, sends inside and over the daily allowance, a batch, the queue, running a
- * matured batch, the one-key-one-message guard, signature verification, and an agent account with a live session. Runs the built CLI (sdk/dist).
+ * matured batch, the one-key-one-message guard, signature verification, an agent account with a live session, and a controller with a queued call. Runs the built CLI (sdk/dist).
  * Needs anvil on 127.0.0.1:8545 and a built hashward-contracts checkout (HASHWARD_CONTRACTS, default
  * ../hashward-contracts); skipped otherwise.
  */
@@ -14,7 +14,7 @@ import { createPublicClient, createWalletClient, getAddress, http, parseEther, t
 import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import {
-  ETH_SEND, MemoryKeyGuard, agentAbi, agentDigest, agentFactoryAbi, detect, encodeCalls, factoryAbiV1, newSeedWords, pkh, seeds, send, setupCalls, sign, transferCall, vault2FactoryAbi, verifyTx,
+  CONTROLLER_ACTION, ETH_SEND, MemoryKeyGuard, controllerAbi, controllerDigest, controllerFactoryAbi, opId, agentAbi, agentDigest, agentFactoryAbi, detect, encodeCalls, factoryAbiV1, newSeedWords, pkh, seeds, send, setupCalls, sign, transferCall, vault2FactoryAbi, verifyTx,
 } from "./sdk-under-test";
 
 const RPC = "http://127.0.0.1:8545";
@@ -123,5 +123,27 @@ describe.skipIf(!up)("hashward SDK and CLI on anvil", () => {
     expect(acc.agents[0].active).toBe(true);
     expect(acc.agents[0].ethLeft).toBe(parseEther("0.005").toString());
     expect(acc.agents[0].rules).toEqual([{ target: bob, selector: ETH_SEND }]);
+    // controller: the main key schedules one call; `hashward account` shows the keys, the delay and the waiting call
+    const fc = await deploy("out/HashwardController.sol/HashwardControllerFactory.json", []);
+    const main = seeds.controllerMain(words);
+    const backup = seeds.controllerBackup(words);
+    const [m0, b0] = [pkh(main, 0), pkh(backup, 0)];
+    const cargs = [m0, b0, 3600n, 7200n] as const;
+    const ctl = await pub.readContract({ address: fc, abi: controllerFactoryAbi, functionName: "controllerAddress", args: cargs });
+    await pub.waitForTransactionReceipt({ hash: await wal.writeContract({ address: fc, abi: controllerFactoryAbi, functionName: "create", args: cargs }) });
+    expect(await detect(ctl, pub as never)).toBe("controller");
+    const salt = toHex(1n, { size: 32 });
+    const m1 = pkh(main, 1);
+    const cd = controllerDigest(foundry.id, ctl, 0n, CONTROLLER_ACTION.SCHEDULE, bob, 0n, "0x", salt, m1);
+    expect(await pub.readContract({ address: ctl, abi: controllerAbi, functionName: "digest", args: [CONTROLLER_ACTION.SCHEDULE, bob, 0n, "0x", salt, m1] })).toBe(cd);
+    await pub.waitForTransactionReceipt({ hash: await wal.writeContract({ address: ctl, abi: controllerAbi, functionName: "act", args: [CONTROLLER_ACTION.SCHEDULE, bob, 0n, "0x", salt, m1, sign(main, 0, cd) as never] }) });
+    const ca = cli("account", ctl);
+    expect(ca.kind).toBe("controller");
+    expect(ca.nonce).toBe("1");
+    expect(ca.delay).toBe("3600");
+    expect(ca.recovery).toBeNull();
+    expect(ca.queued).toHaveLength(1);
+    expect(ca.queued[0].id).toBe(opId(bob, 0n, "0x", salt));
+    expect(ca.queued[0].status).toBe("waiting");
   }, 180_000);
 });

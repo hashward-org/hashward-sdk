@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { formatEther, isAddress, isHex, parseEther, parseUnits, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
-  API, REPO, RPC, VERSION, fromBlock, readAgentAccount, describeV2Call, detect, executeQueued, isSeedWords, newSeedWords, publicClient, readV2Queue, readV2State, send, transferCall,
+  API, REPO, RPC, VERSION, fromBlock, readAgentAccount, readController, describeV2Call, detect, executeQueued, isSeedWords, newSeedWords, publicClient, readV2Queue, readV2State, send, transferCall,
   verifyTx, vaultAbi, type KeyGuard,
 } from "./index";
 
@@ -169,7 +169,22 @@ async function main() {
         { address: a, kind, ...s },
       );
     }
-    return out(`Hashward controller ${a}\n  more: ${API}/account?address=${a}`, { address: a, kind });
+    const s = await readController(c, a, fromBlock(await c.getChainId(), "controller"));
+    const t = (x: bigint) => new Date(Number(x) * 1000).toISOString();
+    const hours = (x: bigint) => `${Number(x) / 3600} h`;
+    return out(
+      [
+        `Hashward controller ${a}`,
+        `  balance   ${formatEther(s.balance)} ETH`,
+        `  main key  ${s.nonce} live; every call waits ${hours(s.delay)}`,
+        `  backup    key ${s.backupNonce} live; a recovery waits ${hours(s.recoveryDelay)}`,
+        `  recovery  ${s.recovery ? `started: the main key is replaced from ${t(s.recovery.eta)} unless it cancels first` : "none"}`,
+        ...(s.queued.length
+          ? s.queued.map((q) => `  queued    ${q.id} ${q.status === "waiting" ? `runs from ${t(q.eta)}` : q.status}: ${formatEther(q.value)} ETH to ${q.target}${q.data !== "0x" ? ` with ${q.data.slice(0, 10)}` : ""}`)
+          : ["  queued    nothing"]),
+      ].join("\n"),
+      { address: a, kind, ...s },
+    );
   }
 
   if (cmd === "queue") {
