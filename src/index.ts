@@ -17,7 +17,7 @@ import { controllerAbi, controllerDigest, findKeyIndex, mainSeed, backupSeed } f
 import { agentAbi, agentDigest, agentSeed } from "./lib/agent";
 
 /** This package's version; a test keeps it equal to package.json. */
-export const VERSION = "0.2.0";
+export const VERSION = "0.3.0";
 
 /** Where releases are published. */
 export const REPO = "hashward-org/hashward-sdk";

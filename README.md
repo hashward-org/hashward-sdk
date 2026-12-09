@@ -15,8 +15,8 @@ It derives the keys from your 24 words, computes the exact digest each contract 
 Not on npm yet. Install from GitHub (needs Node 20 or later):
 
 ```sh
-npm install -g github:hashward-org/hashward-sdk#v0.2.0      # the hashward command
-npm install github:hashward-org/hashward-sdk#v0.2.0         # the library
+npm install -g github:hashward-org/hashward-sdk#v0.3.0      # the hashward command
+npm install github:hashward-org/hashward-sdk#v0.3.0         # the library
 ```
 
 To update, run the same command with the newer tag. Releases and what changed: [CHANGELOG.md](CHANGELOG.md).
