@@ -32,7 +32,8 @@ export {
   agentAbi, agentFactoryAbi, agentDigest, agentSeed, selectorOf, setupCalls, revokeCall, revokeAllCall, readAgentAccount, ETH_SEND, AGENT_DOMAIN,
   type AgentSetup, type AgentRule, type AgentView, type AgentAccountState,
 } from "./lib/agent";
-export { ACTION as CONTROLLER_ACTION, controllerAbi, controllerFactoryAbi, controllerDigest, backupDigest, mainSeed, backupSeed, findKeyIndex, opId } from "./lib/controller";
+export { ACTION as CONTROLLER_ACTION, controllerAbi, controllerFactoryAbi, controllerDigest, backupDigest, mainSeed, backupSeed, findKeyIndex, opId, readController,
+  type ControllerState, type ControllerQueued } from "./lib/controller";
 
 /** Hashward's contracts on Robinhood Chain mainnet (chain 4663), all verified on Sourcify. */
 export const ADDRESSES = {

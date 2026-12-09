@@ -1,5 +1,5 @@
 /** Hashward Controller: ABIs, digests and key handling, mirrored from contracts/src/HashwardController.sol. */
-import { concat, encodeAbiParameters, keccak256, parseAbiItem, toHex, type Address, type Hex } from "viem";
+import { concat, encodeAbiParameters, keccak256, parseAbiItem, toHex, type Address, type Hex, type PublicClient } from "viem";
 import { pkh } from "./lamport";
 
 export const CONTROLLER_FACTORY = "0x3BcfaF8EECB0f554A472647789Bf51fF88e19B58" as Address;
@@ -133,3 +133,34 @@ export function backupDigest(chainId: number, controller: Address, backupNonce: 
 
 export const ZERO32 = `0x${"0".repeat(64)}` as Hex;
 export const ZERO_ADDR = "0x0000000000000000000000000000000000000000" as Address;
+
+/* ------------------------------------------------------------------ reads */
+
+export type ControllerQueued = { id: Hex; target: Address; value: bigint; data: Hex; salt: Hex; eta: bigint; status: "waiting" | "ready" | "expired" };
+export type ControllerState = {
+  pkh: Hex; backupPkh: Hex; nonce: bigint; backupNonce: bigint; delay: bigint; recoveryDelay: bigint; epoch: bigint; balance: bigint;
+  recovery: { newPkh: Hex; eta: bigint } | null; queued: ControllerQueued[];
+};
+
+/** A controller's keys, delays, pending recovery and every call still queued (not run, cancelled or voided). */
+export async function readController(c: PublicClient, a: Address, fromBlock = CONTROLLER_FROM_BLOCK): Promise<ControllerState> {
+  const r = <T,>(functionName: string, args: unknown[] = []) => c.readContract({ address: a, abi: controllerAbi, functionName: functionName as never, args: args as never }) as Promise<T>;
+  const [pkh_, backupPkh, nonce, backupNonce, delay, recoveryDelay, epoch, rec, balance, scheduled, block] = await Promise.all([
+    r<Hex>("pkh"), r<Hex>("backupPkh"), r<bigint>("nonce"), r<bigint>("backupNonce"), r<bigint>("delay"), r<bigint>("recoveryDelay"), r<bigint>("epoch"),
+    r<readonly [Hex, bigint]>("recovery"), c.getBalance({ address: a }), c.getLogs({ address: a, event: ev.scheduled, fromBlock }), c.getBlock(),
+  ]);
+  const ids = [...new Map(scheduled.map((l) => [l.args.id!, l])).values()];
+  const etas = await Promise.all(ids.map((l) => r<bigint>("etaOf", [l.args.id!])));
+  const now = block.timestamp;
+  const queued = ids
+    .map((l, i) => ({ l, eta: etas[i] }))
+    .filter((x) => x.eta > 0n)
+    .map(({ l, eta }): ControllerQueued => ({
+      id: l.args.id!, target: l.args.target!, value: l.args.value!, data: l.args.data!, salt: l.args.salt!, eta,
+      status: now < eta ? "waiting" : now > eta + BigInt(GRACE) ? "expired" : "ready",
+    }));
+  return {
+    pkh: pkh_, backupPkh, nonce, backupNonce, delay, recoveryDelay, epoch, balance,
+    recovery: rec[1] > 0n ? { newPkh: rec[0], eta: rec[1] } : null, queued,
+  };
+}
